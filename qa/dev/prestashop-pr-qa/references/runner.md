@@ -47,6 +47,7 @@ Three things worth knowing about that command:
 
 * `--out=.` is the run directory. The runner appends the phase name itself, so `--phase=before` writes into `before/`. Passing `--out=./before` would nest it twice. It **empties** that phase directory before measuring, so a screenshot from an earlier pass is never cited as this run's.
 * Invoke it with `node` and a path, never as an executable: an installer may write the file without the execute bit.
+* On a machine where Playwright is already installed but its Chromium build is not (a Playwright left in the npx cache, a network that blocks the download), set `QA_BROWSER_CHANNEL=chrome` in both phases: the runner then drives the browser installed on the system, and records it in `phase.json` as `browser`. Video still needs Playwright's ffmpeg, which `playwright-lab.sh` checks.
 * Run headless. Video recording works headless, and `--headed` needs the full Chromium build, which is often absent. If the user wants to watch, print `npx playwright install chromium` and let them decide rather than starting a download on their machine unannounced.
 
 Keep every `cd` inside a subshell when you are not in the run directory for good: a bare `cd` moves the session out of the repository and breaks the `git` and `gh` commands that follow.
@@ -146,7 +147,7 @@ The scenario may declare `smoke: ['<an endpoint that must keep answering>']`, sa
 
 | Field | What it is |
 | --- | --- |
-| `phase`, `url`, `boUrl`, `viewport`, `playwright`, `startedAt`, `finishedAt` | the conditions of the measurement |
+| `phase`, `url`, `boUrl`, `viewport`, `playwright`, `browser`, `startedAt`, `finishedAt` | the conditions of the measurement. `browser` is the channel (`chromium` unless `QA_BROWSER_CHANNEL` is set) and its version |
 | `scenarioSha256`, `runner`, `runnerSha256`, `recordSha256` | what ran, which program judged it, and under which recording rules. The report compares all three hashes across the phases |
 | `preconditions` | `assert.ok` results. One failure and the phase is unusable |
 | `bugs` | `assert.bug` results. `passed: true` means CORRECT behaviour was observed |

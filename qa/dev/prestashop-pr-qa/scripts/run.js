@@ -50,7 +50,11 @@ let R = null;   // hoisted so the crash handler below can still write phase.json
 (async () => {
   const scenario = require(SCENARIO);
   const VIEW = VIEWS[scenario.viewport] || VIEWS.desktop;
-  const browser = await chromium.launch();
+  // QA_BROWSER_CHANNEL=chrome drives a browser installed on the system instead of the
+  // Chromium build Playwright downloads, for a machine whose Playwright has no matching build.
+  // Recorded in phase.json: two phases observed through different browsers are not comparable.
+  const CHANNEL = process.env.QA_BROWSER_CHANNEL || null;
+  const browser = await chromium.launch(CHANNEL ? { channel: CHANNEL } : {});
   const context = await browser.newContext({ viewport: VIEW, recordVideo: { dir: OUT, size: VIEW }, ignoreHTTPSErrors: true });
   const page = await context.newPage();
   // 15s per action: a cold PrestaShop page with an empty Symfony cache regularly takes over 5s, and
@@ -100,6 +104,7 @@ let R = null;   // hoisted so the crash handler below can still write phase.json
       meta: async () => ({
         url: FO, boUrl: BO || null, viewport: VIEW, video: 'video.webm',
         playwright: require('playwright/package.json').version,
+        browser: `${CHANNEL || 'chromium'} ${browser.version()}`,
       }),
     },
   });
