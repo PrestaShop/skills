@@ -45,6 +45,9 @@ const RESPONSIVE = ['mobile', 'tablet'];
 const HUD = '__qa_hud';
 const CURSOR = '__qa_cursor';
 const FATAL = /Fatal error|Whoops, looks like something went wrong|Uncaught \w*Exception|Service Unavailable/i;
+// Back-office URLs carry a per-session token (`token` on legacy controllers, `_token` on Symfony
+// routes). phase.json is meant to be attached to a public pull request, so no URL reaches it unmasked.
+const redact = (u) => String(u).replace(/([?&]_?token=)[^&#]*/g, '$1***');
 
 
 let R = null;   // hoisted so the crash handler below can still write phase.json
@@ -148,7 +151,7 @@ let R = null;   // hoisted so the crash handler below can still write phase.json
 
   page.on('console', (m) => { if (m.type() === 'error') rec.consoleErrors.push({ step: state.stepNo, text: m.text() }); });
   page.on('pageerror', (e) => rec.consoleErrors.push({ step: state.stepNo, text: `pageerror: ${e.message}` }));
-  page.on('response', (r) => { if (r.status() >= 400) rec.netErrors.push({ step: state.stepNo, text: `${r.status()} ${r.url()}` }); });
+  page.on('response', (r) => { if (r.status() >= 400) rec.netErrors.push({ step: state.stepNo, text: `${r.status()} ${redact(r.url())}` }); });
 
   // Every document navigation is preflighted automatically, whatever the scenario remembers to do:
   // a 404, a redirect to the login form or a fatal page still returns a document that assertions
@@ -249,7 +252,7 @@ let R = null;   // hoisted so the crash handler below can still write phase.json
       await settle();
       if (nav) { resp = nav; await preflight(nav, 'back office login'); }
     }
-    boSession = assert.ok('back office is logged in', (await page.locator('input[name="passwd"]').count()) === 0, page.url());
+    boSession = assert.ok('back office is logged in', (await page.locator('input[name="passwd"]').count()) === 0, redact(page.url()));
     assert.ok('back office token is valid', !/Invalid security token|Invalid token/i.test(await page.content()));
   };
 
@@ -344,7 +347,7 @@ let R = null;   // hoisted so the crash handler below can still write phase.json
       const side = m ? m[1] : 'fo';
       const ref = m ? m[2] : entry;
       if (side === 'bo' && (!BO || !loggedIn)) {
-        rec.surfaces.push({ side, ref, url: null, status: 0, ok: null, shot: null,
+        rec.surfaces.push({ side, ref: redact(ref), url: null, status: 0, ok: null, shot: null,
           unreachable: !BO ? 'a back-office surface was declared but --bo-url was not given'
             : 'the scenario did not log in to the back office, so this page could not be opened. Call loginBO() in a step' });
         continue;
@@ -367,7 +370,7 @@ let R = null;   // hoisted so the crash handler below can still write phase.json
       const shot = shotName('surface', `${side}-${ref}`);
       await page.screenshot({ path: path.join(OUT, shot), fullPage: false }).catch(() => {});
       rec.surfaces.push({
-        side, ref, url: target, status, shot, rendered,
+        side, ref: redact(ref), url: redact(target), status, shot, rendered,
         unreachable: tokenWall ? 'the legacy back-office URL is token-signed, so it cannot be opened directly'
           : onLogin ? 'the back office answered with the login form, so this page was not measured' : null,
         ok: (tokenWall || onLogin) ? null : (status > 0 && status < 400 && !FATAL.test(body) && rendered),

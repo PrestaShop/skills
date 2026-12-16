@@ -156,7 +156,7 @@ The scenario may declare `smoke: ['<an endpoint that must keep answering>']`, sa
 | `clips` | one row per marked region: its label, its selector and the clipped screenshot |
 | `surfaces` | one row per declared surface: the side, the status, whether it rendered, a screenshot, and `unreachable` when the URL could not legitimately be opened |
 | `responsive` | one row per page per narrow viewport: `responds`, `rendered`, `overflowPx`, the boxes that stick out, and a screenshot |
-| `consoleErrors`, `netErrors` | everything the page reported, whether the scenario looked or not |
+| `consoleErrors`, `netErrors` | everything the page reported, whether the scenario looked or not. Back-office tokens (`token`, `_token`) are masked in every URL this file records |
 | `notes` | what the run wants the report to say out loud, flakes included |
 | `harness` | faults that void the verdict |
 
