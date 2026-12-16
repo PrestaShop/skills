@@ -212,6 +212,14 @@ The SAME file runs in both phases, unchanged. Its hash goes into each `phase.jso
 
 Every selector you depend on goes through `count()`, which turns a silent zero-match into a harness fault. Two exceptions. Markup the PR ADDS is read with `page.locator(...).count()` directly, because `count()` with `min: 1` would record a harness fault in `before` and void the verdict for the wrong reason. And inside an `assert.bug` callback a missing element already throws, which lands in harness on its own. No `waitForTimeout`: use `settle()`.
 
+Headless Chromium paints no mouse pointer, so the runner draws one, with a red ring on each press, and hides it in every screenshot. `locator.click()` teleports it onto its target, which a viewer cannot follow: before a click the video is meant to show, glide to the target first.
+
+```js
+const box = await target.first().boundingBox();
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 30 });
+await target.first().click();
+```
+
 ```js
 module.exports = {
   name: 'what the ticket says is wrong, one line',

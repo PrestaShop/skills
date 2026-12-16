@@ -43,6 +43,7 @@ const VIEWS = {
 };
 const RESPONSIVE = ['mobile', 'tablet'];
 const HUD = '__qa_hud';
+const CURSOR = '__qa_cursor';
 const FATAL = /Fatal error|Whoops, looks like something went wrong|Uncaught \w*Exception|Service Unavailable/i;
 
 
@@ -52,6 +53,37 @@ let R = null;   // hoisted so the crash handler below can still write phase.json
   const VIEW = VIEWS[scenario.viewport] || VIEWS.desktop;
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: VIEW, recordVideo: { dir: OUT, size: VIEW }, ignoreHTTPSErrors: true });
+  // Headless Chromium paints no mouse pointer, so the video shows pages reacting to clicks nobody
+  // seems to make. Draw one that follows the real mouse events, with a ring on each press. It only
+  // appears once the mouse moves in a document, so a page nobody clicked on shows none.
+  await context.addInitScript((id) => {
+    const ensure = () => {
+      let c = document.getElementById(id);
+      if (!c) {
+        c = document.createElement('div');
+        c.id = id;
+        c.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 2l15 11-6.5 1.2L16 21l-3 1.4-3.4-6.8L4 20z" '
+          + 'fill="#111" stroke="#fff" stroke-width="1.5"/></svg>';
+        c.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;transform:translate(-3px,-2px)';
+        document.documentElement.appendChild(c);
+      }
+      return c;
+    };
+    document.addEventListener('mousemove', (e) => {
+      const c = ensure();
+      c.style.left = `${e.clientX}px`;
+      c.style.top = `${e.clientY}px`;
+    }, true);
+    document.addEventListener('mousedown', (e) => {
+      const r = document.createElement('div');
+      r.style.cssText = `position:fixed;left:${e.clientX - 18}px;top:${e.clientY - 18}px;width:36px;height:36px;`
+        + 'border:3px solid #e5232d;border-radius:50%;z-index:2147483646;pointer-events:none;'
+        + 'transition:transform .6s ease-out,opacity .6s ease-out';
+      document.documentElement.appendChild(r);
+      requestAnimationFrame(() => { r.style.transform = 'scale(1.8)'; r.style.opacity = '0'; });
+      setTimeout(() => r.remove(), 700);
+    }, true);
+  }, CURSOR);
   const page = await context.newPage();
   // 15s per action: a cold PrestaShop page with an empty Symfony cache regularly takes over 5s, and
   // a timeout here is recorded as a harness error, so being generous costs nothing but time.
@@ -66,7 +98,7 @@ let R = null;   // hoisted so the crash handler below can still write phase.json
     await page.evaluate(() => Promise.all(document.getAnimations()
       .filter((a) => a.playState === 'running').map((a) => a.finished.catch(() => {})))).catch(() => {});
   };
-  const hudOn = (t) => page.evaluate(([id, text]) => {
+  const hudOn = (t) => page.evaluate(([id, text, cursor]) => {
     let el = document.getElementById(id);
     if (!el) {
       el = document.createElement('div');
@@ -76,8 +108,16 @@ let R = null;   // hoisted so the crash handler below can still write phase.json
       document.documentElement.appendChild(el);
     }
     el.textContent = text;
-  }, [HUD, t]).catch(() => {});
-  const hudOff = () => page.evaluate((id) => { const e = document.getElementById(id); if (e) e.remove(); }, HUD).catch(() => {});
+    const c = document.getElementById(cursor);
+    if (c) c.style.visibility = 'visible';
+  }, [HUD, t, CURSOR]).catch(() => {});
+  // The pointer goes down with the HUD: a screenshot is evidence of the page, not of the mouse.
+  const hudOff = () => page.evaluate(([id, cursor]) => {
+    const e = document.getElementById(id);
+    if (e) e.remove();
+    const c = document.getElementById(cursor);
+    if (c) c.style.visibility = 'hidden';
+  }, [HUD, CURSOR]).catch(() => {});
 
   // The browser probe hands the core three things: how to wait, how to end a step, and the fields
   // only it can fill in. Everything else about recording is the core's business.
