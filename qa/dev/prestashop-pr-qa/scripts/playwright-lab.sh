@@ -4,6 +4,9 @@
 #   NODE_PATH=$(playwright-lab.sh) || exit 1
 #   export NODE_PATH
 #
+# With QA_BROWSER_CHANNEL=chrome, the probe launches that system browser instead of
+# Playwright's Chromium, and an install downloads ffmpeg only.
+#
 # Prints a directory to put on NODE_PATH on stdout; progress goes to stderr. Exit 2 if no working
 # Playwright could be obtained. Playwright lives in a throwaway lab under $TMPDIR: installing it
 # into the environment or the checkout would leave node_modules/ in a pull request.
@@ -27,7 +30,8 @@ const path = require("path");
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pw-probe-"));
-  const browser = await chromium.launch();
+  const channel = process.env.QA_BROWSER_CHANNEL;
+  const browser = await chromium.launch(channel ? { channel } : {});
   const context = await browser.newContext({ recordVideo: { dir } });
   const page = await context.newPage();
   await page.goto("about:blank");
@@ -53,9 +57,11 @@ mkdir -p "$LAB" || { say "cannot create $LAB"; exit 2; }
 ( cd "$LAB" && npm init -y >/dev/null && npm i playwright --no-audit --no-fund >&2 ) \
   || { say "playwright install failed"; exit 2; }
 # ffmpeg is what records the video; chromium alone would give screenshots and no proof of the run.
-( cd "$LAB" && npx playwright install chromium ffmpeg >&2 ) \
+BROWSERS="chromium ffmpeg"
+[ -n "${QA_BROWSER_CHANNEL:-}" ] && BROWSERS="ffmpeg"
+( cd "$LAB" && npx playwright install $BROWSERS >&2 ) \
   || { say "browser install failed"; exit 2; }
 
 NODE_PATH="$LAB/node_modules" node -e "$PROBE" \
-  || { say "Playwright installed but it cannot launch Chromium and record a video"; exit 2; }
+  || { say "Playwright installed but it cannot launch ${QA_BROWSER_CHANNEL:-Chromium} and record a video"; exit 2; }
 echo "$LAB/node_modules"
